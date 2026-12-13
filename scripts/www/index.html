@@ -1,204 +1,144 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>楼上噪音监测</title>
-    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background: #0d1117;
-            color: #e6edf3;
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding: 24px 16px;
-        }
-        h1 { font-size: 1.4rem; font-weight: 500; margin-bottom: 8px; color: #58a6ff; }
-        .status {
-            font-size: 0.85rem;
-            padding: 4px 12px;
-            border-radius: 12px;
-            margin-bottom: 24px;
-            background: #1f2937;
-            color: #9ca3af;
-        }
-        .status.online { background: #064e3b; color: #6ee7b7; }
-        .status.error  { background: #7f1d1d; color: #fca5a5; }
-        .grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 12px;
-            width: 100%;
-            max-width: 600px;
-        }
-        .card {
-            background: #161b22;
-            border: 1px solid #30363d;
-            border-radius: 12px;
-            padding: 16px;
-        }
-        .card .label {
-            font-size: 0.75rem;
-            color: #8b949e;
-            margin-bottom: 6px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-        .card .value {
-            font-size: 1.8rem;
-            font-weight: 600;
-            color: #f0f6fc;
-        }
-        .card .unit {
-            font-size: 0.9rem;
-            color: #8b949e;
-            font-weight: 400;
-            margin-left: 2px;
-        }
-        .card.wide { grid-column: span 2; }
-        .card.highlight .value { color: #f85149; }
-        .footer {
-            margin-top: 24px;
-            font-size: 0.75rem;
-            color: #484f58;
-            text-align: center;
-            line-height: 1.6;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP32 称重控制</title>
+  <style>
+    body {
+      font-family: Arial, "Microsoft YaHei", sans-serif;
+      text-align: center;
+      margin: 20px;
+      background: #f0f0f0;
+    }
+    .card {
+      background: white;
+      border-radius: 10px;
+      padding: 20px;
+      margin: 15px auto;
+      max-width: 400px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+    .weight {
+      font-size: 48px;
+      color: #2196F3;
+      font-weight: bold;
+    }
+    button {
+      background: #4CAF50;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      margin: 5px;
+      border-radius: 5px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    button:hover { background: #45a049; }
+    input {
+      padding: 8px;
+      font-size: 16px;
+      width: 120px;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+    }
+    .live { color: #4CAF50; font-size: 12px; }
+    .status-bar {
+      font-size: 14px;
+      color: #666;
+      margin-top: 8px;
+    }
+  </style>
 </head>
 <body>
-    <h1>🏠 楼上噪音监测</h1>
-    <div class="status" id="status">正在连接 MQTT...</div>
+  <div class="card">
+    <h2>实时重量 <span class="live" id="status">●</span></h2>
+    <div class="weight" id="weight">-- g</div>
+    <div class="status-bar" id="connInfo">正在连接 ESP32...</div>
+  </div>
 
-    <div class="grid">
-        <div class="card">
-            <div class="label">本周期声音平均</div>
-            <div class="value" id="dbAvg">--<span class="unit">dB</span></div>
-        </div>
-        <div class="card">
-            <div class="label">开机声音最大</div>
-            <div class="value" id="dbMax">--<span class="unit">dB</span></div>
-        </div>
-        <div class="card">
-            <div class="label">开机声音最小</div>
-            <div class="value" id="dbMin">--<span class="unit">dB</span></div>
-        </div>
-        <div class="card" id="vibEventsCard">
-            <div class="label">本周期震动事件</div>
-            <div class="value" id="vibEvents">--<span class="unit">次</span></div>
-        </div>
-        <div class="card">
-            <div class="label">本周期震动平均频率</div>
-            <div class="value" id="vibFreqAvg">--<span class="unit">Hz</span></div>
-        </div>
-        <div class="card">
-            <div class="label">开机累计震动</div>
-            <div class="value" id="vibTotal">--<span class="unit">次</span></div>
-        </div>
-    </div>
+  <div class="card">
+    <h3>操作</h3>
+    <button onclick="tare()">去皮 (归零)</button>
+  </div>
 
-    <div class="footer">
-        数据每 30 秒更新 · 巴法云 MQTT<br>
-        主题：IoaAReikU004
-    </div>
+  <div class="card">
+    <h3>校准</h3>
+    <p>当前系数: <span id="calVal">--</span></p>
+    <input type="number" id="calInput" step="0.1" placeholder="输入系数">
+    <button onclick="saveCal()">保存校准系数</button>
+  </div>
 
-    <script>
-        // ========== 配置 ==========
-        const MQTT_HOST = 'wss://bemfa.com:9504/wss';
-        const CLIENT_ID = '19436a6750cb4431a189836b6d986179';  // 你的 UID
-        const TOPIC = 'IoaAReikU004';
+  <script>
+    // 根据实际 ESP32 地址修改，默认热点 IP
+    const ESP32_BASE = "http://192.168.4.1";
 
-        // 字段顺序：对应 ESP32 publishMqttData() 的拼接顺序
-        // #平均dB#开机最大dB#开机最小dB#本周期震动事件数#震动平均频率#开机累计震动#
-        const FIELD_MAP = [
-            { idx: 1, id: 'dbAvg',      digits: 1 },
-            { idx: 2, id: 'dbMax',      digits: 1 },
-            { idx: 3, id: 'dbMin',      digits: 1 },
-            { idx: 4, id: 'vibEvents',  digits: 0 },
-            { idx: 5, id: 'vibFreqAvg', digits: 1 },
-            { idx: 6, id: 'vibTotal',   digits: 0 },
-        ];
+    const weightEl = document.getElementById("weight");
+    const statusEl = document.getElementById("status");
+    const calValEl = document.getElementById("calVal");
+    const calInputEl = document.getElementById("calInput");
+    const connInfoEl = document.getElementById("connInfo");
 
-        // ========== 连接 ==========
-        const statusEl = document.getElementById('status');
-        const client = mqtt.connect(MQTT_HOST, {
-            clientId: CLIENT_ID ,
-            clean: true,
-            reconnectPeriod: 3000,
-            connectTimeout: 10000,
-        });
+    // 1. 建立 SSE 连接，实时接收重量
+    let src;
+    function connectSSE() {
+      src = new EventSource(ESP32_BASE + "/events");
 
-        client.on('connect', () => {
-            statusEl.textContent = '✅ 已连接，等待数据...';
-            statusEl.className = 'status online';
-            client.subscribe(TOPIC, { qos: 0 }, (err) => {
-                if (err) {
-                    statusEl.textContent = '❌ 订阅失败: ' + err.message;
-                    statusEl.className = 'status error';
-                }
-            });
-        });
+      src.addEventListener("weight", function (e) {
+        const w = parseFloat(e.data);
+        weightEl.innerText = w.toFixed(1) + " g";
+        statusEl.style.color = "#4CAF50";
+        connInfoEl.innerText = "已连接 ESP32，实时推送中";
+      });
 
-        client.on('reconnect', () => {
-            statusEl.textContent = '🔄 重连中...';
-            statusEl.className = 'status';
-        });
+      src.onopen = function () {
+        statusEl.style.color = "#4CAF50";
+        connInfoEl.innerText = "SSE 连接已建立";
+      };
 
-        client.on('error', (err) => {
-            statusEl.textContent = '❌ 连接错误: ' + err.message;
-            statusEl.className = 'status error';
-        });
+      src.onerror = function () {
+        statusEl.style.color = "#f44336";
+        connInfoEl.innerText = "连接断开，3 秒后重连...";
+        // EventSource 默认会自动重连，这里仅做状态提示
+      };
+    }
+    connectSSE();
 
-        client.on('offline', () => {
-            statusEl.textContent = '⚠️ 连接断开';
-            statusEl.className = 'status error';
-        });
+    // 2. 去皮
+    function tare() {
+      fetch(ESP32_BASE + "/tare")
+        .then(() => alert("已去皮"))
+        .catch(() => alert("去皮失败，请检查连接"));
+    }
 
-        // ========== 消息处理 ==========
-        client.on('message', (topic, payload) => {
-            const raw = payload.toString().trim();
-            console.log('收到:', raw);
+    // 3. 保存校准系数
+    function saveCal() {
+      const v = calInputEl.value;
+      if (!v) {
+        alert("请输入校准系数");
+        return;
+      }
+      fetch(ESP32_BASE + "/setcal?value=" + encodeURIComponent(v))
+        .then(r => r.text())
+        .then(t => {
+          calValEl.innerText = t;
+          alert("校准系数已保存");
+        })
+        .catch(() => alert("保存失败，请检查连接"));
+    }
 
-            // 小米格式：#值1#值2#值3#...
-            if (!raw.startsWith('#') || !raw.endsWith('#')) {
-                console.warn('格式不匹配（非 #...# 小米格式）:', raw);
-                return;
-            }
-
-            const parts = raw.split('#').filter(s => s !== '');
-            // parts[0] 是第一个值，parts[1] 是第二个...
-            // FIELD_MAP 里的 idx 从 1 开始是为了和注释对应，这里转成 0-based
-            FIELD_MAP.forEach(f => {
-                const val = parts[f.idx - 1];
-                if (val === undefined || val === '') return;
-
-                const el = document.getElementById(f.id);
-                if (!el) return;
-
-                const num = parseFloat(val);
-                if (isNaN(num)) return;
-
-                const unit = el.querySelector('.unit');
-                const unitText = unit ? unit.outerHTML : '';
-                el.innerHTML = num.toFixed(f.digits) + unitText;
-            });
-
-            // 震动事件 > 0 时高亮
-            const vibEl = document.getElementById('vibEventsCard');
-            const vibVal = parseInt(parts[3], 10);
-            if (vibVal > 0) {
-                vibEl.classList.add('highlight');
-            } else {
-                vibEl.classList.remove('highlight');
-            }
-
-            statusEl.textContent = '✅ 已更新 · ' + new Date().toLocaleTimeString('zh-CN');
-            statusEl.className = 'status online';
-        });
-    </script>
+    // 4. 页面加载时读取一次当前校准值（复用 setcal 接口不修改时返回当前值）
+    // 这里简单起见，可用一个只读请求；若 ESP32 未提供单独接口，可省略。
+    // 下面通过 GET /setcal?value= 空值不会修改，返回当前系数。
+    fetch(ESP32_BASE + "/setcal?value=")
+      .then(r => r.text())
+      .then(t => {
+        calValEl.innerText = t;
+        calInputEl.value = t;
+      })
+      .catch(() => {
+        calValEl.innerText = "读取失败";
+      });
+  </script>
 </body>
 </html>
