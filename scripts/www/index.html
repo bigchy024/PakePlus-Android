@@ -1,144 +1,263 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ESP32 称重控制</title>
-  <style>
-    body {
-      font-family: Arial, "Microsoft YaHei", sans-serif;
-      text-align: center;
-      margin: 20px;
-      background: #f0f0f0;
-    }
-    .card {
-      background: white;
-      border-radius: 10px;
-      padding: 20px;
-      margin: 15px auto;
-      max-width: 400px;
-      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-    }
-    .weight {
-      font-size: 48px;
-      color: #2196F3;
-      font-weight: bold;
-    }
-    button {
-      background: #4CAF50;
-      color: white;
-      border: none;
-      padding: 12px 24px;
-      margin: 5px;
-      border-radius: 5px;
-      font-size: 16px;
-      cursor: pointer;
-    }
-    button:hover { background: #45a049; }
-    input {
-      padding: 8px;
-      font-size: 16px;
-      width: 120px;
-      border: 1px solid #ccc;
-      border-radius: 5px;
-    }
-    .live { color: #4CAF50; font-size: 12px; }
-    .status-bar {
-      font-size: 14px;
-      color: #666;
-      margin-top: 8px;
-    }
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智慧楼宇消防监测</title>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+               background: #0d1117; color: #e6edf3; min-height: 100vh;
+               display: flex; flex-direction: column; align-items: center; padding: 24px 16px; }
+        h1 { font-size: 1.4rem; font-weight: 500; margin-bottom: 8px; color: #58a6ff; }
+        .status { font-size: 0.85rem; padding: 4px 12px; border-radius: 12px;
+                  margin-bottom: 24px; background: #1f2937; color: #9ca3af; }
+        .status.online { background: #064e3b; color: #6ee7b7; }
+        .status.error  { background: #7f1d1d; color: #fca5a5; }
+        .status.fire   { background: #7f1d1d; color: #fff; font-weight: 600; }
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
+                width: 100%; max-width: 640px; }
+        .card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 16px; }
+        .card .label { font-size: 0.75rem; color: #8b949e; margin-bottom: 6px;
+                       text-transform: uppercase; letter-spacing: 0.5px; }
+        .card .value { font-size: 1.8rem; font-weight: 600; color: #f0f6fc; }
+        .card .unit { font-size: 0.9rem; color: #8b949e; font-weight: 400; margin-left: 2px; }
+        .card.fire .value { color: #f85149; }
+        .card.warn .value { color: #d29922; }
+        .control-panel { width: 100%; max-width: 640px; margin-top: 20px;
+                         background: #161b22; border: 1px solid #30363d;
+                         border-radius: 12px; padding: 16px; }
+        .control-panel .title { font-size: 0.8rem; color: #8b949e;
+                                text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; }
+        .current-threshold { font-size: 0.85rem; color: #8b949e; background: #0d1117;
+                             border: 1px solid #30363d; border-radius: 8px;
+                             padding: 8px 12px; margin-bottom: 12px; }
+        .current-threshold strong { color: #58a6ff; font-weight: 600; }
+        .input-row { display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+        .input-group { flex: 1; min-width: 120px; }
+        .input-group label { display: block; font-size: 0.72rem; color: #8b949e; margin-bottom: 4px; }
+        .input-group input { width: 100%; padding: 8px 10px; background: #0d1117;
+                             border: 1px solid #30363d; border-radius: 8px;
+                             color: #e6edf3; font-size: 0.95rem; outline: none; }
+        .input-group input:focus { border-color: #58a6ff; }
+        .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        .btn { flex: 1; min-width: 100px; padding: 9px 14px; border: none;
+               border-radius: 8px; font-size: 0.85rem; font-weight: 500;
+               cursor: pointer; transition: opacity 0.15s; }
+        .btn:hover { opacity: 0.85; }
+        .btn:active { transform: scale(0.98); }
+        .btn-primary { background: #238636; color: #fff; }
+        .btn-secondary { background: #30363d; color: #e6edf3; }
+        .btn-danger { background: #da3633; color: #fff; }
+        .hint { font-size: 0.72rem; color: #484f58; margin-top: 10px; line-height: 1.5; }
+        .footer { margin-top: 24px; font-size: 0.75rem; color: #484f58;
+                  text-align: center; line-height: 1.6; }
+    </style>
 </head>
 <body>
-  <div class="card">
-    <h2>实时重量 <span class="live" id="status">●</span></h2>
-    <div class="weight" id="weight">-- g</div>
-    <div class="status-bar" id="connInfo">正在连接 ESP32...</div>
-  </div>
+    <h1>🔥 智慧楼宇消防监测</h1>
+    <div class="status" id="status">正在连接 MQTT...</div>
 
-  <div class="card">
-    <h3>操作</h3>
-    <button onclick="tare()">去皮 (归零)</button>
-  </div>
+    <div class="grid">
+        <div class="card" id="tempCard">
+            <div class="label">温度</div>
+            <div class="value" id="temp">--<span class="unit">℃</span></div>
+        </div>
+        <div class="card">
+            <div class="label">湿度</div>
+            <div class="value" id="humi">--<span class="unit">%</span></div>
+        </div>
+        <div class="card" id="smokeCard">
+            <div class="label">烟雾 ADC</div>
+            <div class="value" id="smoke">--</div>
+        </div>
+        <div class="card" id="pmCard">
+            <div class="label">PM2.5 ADC</div>
+            <div class="value" id="pm25">--</div>
+        </div>
+        <div class="card" id="flameCard">
+            <div class="label">火焰状态</div>
+            <div class="value" id="flame">--</div>
+        </div>
+        <div class="card" id="fireCard">
+            <div class="label">本周期火警/预警</div>
+            <div class="value" id="fireWarn">--</div>
+        </div>
+        <div class="card">
+            <div class="label">累计火警</div>
+            <div class="value" id="fireTotal">--<span class="unit">次</span></div>
+        </div>
+        <div class="card">
+            <div class="label">累计预警</div>
+            <div class="value" id="warnTotal">--<span class="unit">次</span></div>
+        </div>
+    </div>
 
-  <div class="card">
-    <h3>校准</h3>
-    <p>当前系数: <span id="calVal">--</span></p>
-    <input type="number" id="calInput" step="0.1" placeholder="输入系数">
-    <button onclick="saveCal()">保存校准系数</button>
-  </div>
+    <div class="control-panel">
+        <div class="title">⚙️ 火警阈值设置</div>
+        <div class="current-threshold">
+            当前生效阈值：
+            温度 <strong id="curTemp">--</strong> ℃ ／
+            烟雾 <strong id="curSmoke">--</strong> ／
+            PM2.5 <strong id="curPm25">--</strong> ／
+            火焰 <strong id="curFlame">--</strong>
+        </div>
+        <div class="input-row">
+            <div class="input-group">
+                <label>温度阈值 (℃, 20~120)</label>
+                <input type="number" id="inputTemp" min="20" max="120" step="1">
+            </div>
+            <div class="input-group">
+                <label>烟雾阈值 (ADC, 100~4000)</label>
+                <input type="number" id="inputSmoke" min="100" max="4000" step="50">
+            </div>
+            <div class="input-group">
+                <label>PM2.5 阈值 (10~1000)</label>
+                <input type="number" id="inputPm25" min="10" max="1000" step="10">
+            </div>
+            <div class="input-group">
+                <label>火焰使能 (1/0)</label>
+                <input type="number" id="inputFlame" min="0" max="1" step="1">
+            </div>
+        </div>
+        <div class="btn-row">
+            <button class="btn btn-primary" id="btnApply">应用阈值</button>
+            <button class="btn btn-secondary" id="btnClear">清空输入</button>
+            <button class="btn btn-danger" id="btnDefault">恢复默认</button>
+        </div>
+        <div class="hint">
+            应用阈值：发送 <code>温度,烟雾,PM2.5,火焰使能</code> 到 MSGROOM 主题，可留空跳过某项。<br>
+            恢复默认：发送空消息，ESP32 回退到 35℃ / 1800 / 150 / 1。
+        </div>
+    </div>
 
-  <script>
-    // 根据实际 ESP32 地址修改，默认热点 IP
-    const ESP32_BASE = "http://192.168.4.1";
+    <div class="footer">
+        数据每 30 秒更新 · 巴法云 MQTT<br>
+        数据主题：IoaAReikU004 · 控制主题：MSGROOM
+    </div>
 
-    const weightEl = document.getElementById("weight");
-    const statusEl = document.getElementById("status");
-    const calValEl = document.getElementById("calVal");
-    const calInputEl = document.getElementById("calInput");
-    const connInfoEl = document.getElementById("connInfo");
+    <script>
+        const MQTT_HOST = 'wss://bemfa.com:9504/wss';
+        const CLIENT_ID = '19436a6750cb4431a189836b6d986179';
+        const TOPIC_DATA = 'IoaAReikU004';
+        const TOPIC_CTRL = 'MSGROOM';
 
-    // 1. 建立 SSE 连接，实时接收重量
-    let src;
-    function connectSSE() {
-      src = new EventSource(ESP32_BASE + "/events");
+        const statusEl = document.getElementById('status');
+        const client = mqtt.connect(MQTT_HOST, {
+            clientId: CLIENT_ID, clean: true,
+            reconnectPeriod: 3000, connectTimeout: 10000,
+        });
 
-      src.addEventListener("weight", function (e) {
-        const w = parseFloat(e.data);
-        weightEl.innerText = w.toFixed(1) + " g";
-        statusEl.style.color = "#4CAF50";
-        connInfoEl.innerText = "已连接 ESP32，实时推送中";
-      });
+        client.on('connect', () => {
+            statusEl.textContent = '✅ 已连接，订阅主题中...';
+            statusEl.className = 'status online';
+            client.subscribe(TOPIC_DATA, { qos: 0 });
+            client.subscribe(TOPIC_CTRL, { qos: 0 });
+        });
+        client.on('reconnect', () => { statusEl.textContent = '🔄 重连中...'; statusEl.className = 'status'; });
+        client.on('error', (err) => { statusEl.textContent = '❌ 连接错误: ' + err.message; statusEl.className = 'status error'; });
+        client.on('offline', () => { statusEl.textContent = '⚠️ 连接断开'; statusEl.className = 'status error'; });
 
-      src.onopen = function () {
-        statusEl.style.color = "#4CAF50";
-        connInfoEl.innerText = "SSE 连接已建立";
-      };
+        client.on('message', (topic, payload) => {
+            const raw = payload.toString().trim();
+            if (topic === TOPIC_CTRL) { console.log('MSGROOM 收到:', raw); return; }
+            if (!raw.startsWith('#') || !raw.endsWith('#')) return;
 
-      src.onerror = function () {
-        statusEl.style.color = "#f44336";
-        connInfoEl.innerText = "连接断开，3 秒后重连...";
-        // EventSource 默认会自动重连，这里仅做状态提示
-      };
-    }
-    connectSSE();
+            const p = raw.split('#').filter(s => s !== '');
+            // p: 0温度 1湿度 2烟雾 3PM25 4火焰 5预警 6火警 7累计火警 8累计预警 9温度阈值 10烟雾阈值 11PM25阈值 12火焰使能
 
-    // 2. 去皮
-    function tare() {
-      fetch(ESP32_BASE + "/tare")
-        .then(() => alert("已去皮"))
-        .catch(() => alert("去皮失败，请检查连接"));
-    }
+            const setVal = (id, v, digits) => {
+                const el = document.getElementById(id);
+                const unit = el.querySelector('.unit');
+                const unitText = unit ? unit.outerHTML : '';
+                el.innerHTML = (digits === 0 ? parseInt(v,10) : parseFloat(v).toFixed(digits)) + unitText;
+            };
 
-    // 3. 保存校准系数
-    function saveCal() {
-      const v = calInputEl.value;
-      if (!v) {
-        alert("请输入校准系数");
-        return;
-      }
-      fetch(ESP32_BASE + "/setcal?value=" + encodeURIComponent(v))
-        .then(r => r.text())
-        .then(t => {
-          calValEl.innerText = t;
-          alert("校准系数已保存");
-        })
-        .catch(() => alert("保存失败，请检查连接"));
-    }
+            setVal('temp', p[0], 1);
+            setVal('humi', p[1], 1);
+            setVal('smoke', p[2], 0);
+            setVal('pm25', p[3], 0);
 
-    // 4. 页面加载时读取一次当前校准值（复用 setcal 接口不修改时返回当前值）
-    // 这里简单起见，可用一个只读请求；若 ESP32 未提供单独接口，可省略。
-    // 下面通过 GET /setcal?value= 空值不会修改，返回当前系数。
-    fetch(ESP32_BASE + "/setcal?value=")
-      .then(r => r.text())
-      .then(t => {
-        calValEl.innerText = t;
-        calInputEl.value = t;
-      })
-      .catch(() => {
-        calValEl.innerText = "读取失败";
-      });
-  </script>
+            const flameOn = p[4] === '1';
+            document.getElementById('flame').innerHTML = flameOn ? '🔥 检测到' : '无';
+            document.getElementById('flameCard').className = 'card' + (flameOn ? ' fire' : '');
+
+            const warn = parseInt(p[5], 10) || 0;
+            const fire = parseInt(p[6], 10) || 0;
+            document.getElementById('fireWarn').innerHTML = fire + ' / ' + warn;
+            document.getElementById('fireCard').className = 'card' + (fire > 0 ? ' fire' : (warn > 0 ? ' warn' : ''));
+
+            setVal('fireTotal', p[7], 0);
+            setVal('warnTotal', p[8], 0);
+
+            // 阈值回显
+            document.getElementById('curTemp').textContent = parseFloat(p[9]).toFixed(1);
+            document.getElementById('curSmoke').textContent = parseInt(p[10], 10);
+            document.getElementById('curPm25').textContent = parseInt(p[11], 10);
+            document.getElementById('curFlame').textContent = p[12] === '1' ? '启用' : '禁用';
+
+            // 卡片高亮（按当前阈值判断）
+            const t = parseFloat(p[0]), s = parseInt(p[2],10), pm = parseInt(p[3],10);
+            const tempExceed = t > parseFloat(p[9]);
+            const smokeExceed = s > parseInt(p[10],10);
+            const pmExceed = pm > parseInt(p[11],10);
+            document.getElementById('tempCard').className = 'card' + (tempExceed ? ' warn' : '');
+            document.getElementById('smokeCard').className = 'card' + (smokeExceed ? ' warn' : '');
+            document.getElementById('pmCard').className = 'card' + (pmExceed ? ' warn' : '');
+
+            if (fire > 0 || flameOn) {
+                statusEl.textContent = '🔥 火警！' + new Date().toLocaleTimeString('zh-CN');
+                statusEl.className = 'status fire';
+            } else if (warn > 0) {
+                statusEl.textContent = '⚠️ 预警 · ' + new Date().toLocaleTimeString('zh-CN');
+                statusEl.className = 'status error';
+            } else {
+                statusEl.textContent = '✅ 正常 · ' + new Date().toLocaleTimeString('zh-CN');
+                statusEl.className = 'status online';
+            }
+        });
+
+        const inputTemp = document.getElementById('inputTemp');
+        const inputSmoke = document.getElementById('inputSmoke');
+        const inputPm25 = document.getElementById('inputPm25');
+        const inputFlame = document.getElementById('inputFlame');
+
+        function publishThreshold(msg) {
+            if (!client.connected) { alert('MQTT 未连接，请稍后重试'); return; }
+            client.publish(TOPIC_CTRL, msg, { qos: 0 }, (err) => {
+                if (err) alert('发布失败: ' + err.message);
+                else console.log('已发布到 MSGROOM:', msg || '(空)');
+            });
+        }
+
+        document.getElementById('btnApply').addEventListener('click', () => {
+            const t = inputTemp.value.trim();
+            const s = inputSmoke.value.trim();
+            const pm = inputPm25.value.trim();
+            const fl = inputFlame.value.trim();
+            if (!t && !s && !pm && !fl) { alert('请至少填写一个阈值'); return; }
+            if (t) { const v = parseFloat(t); if (isNaN(v) || v < 20 || v > 120) { alert('温度需 20~120'); return; } }
+            if (s) { const v = parseInt(s,10); if (isNaN(v) || v < 100 || v > 4000) { alert('烟雾需 100~4000'); return; } }
+            if (pm) { const v = parseInt(pm,10); if (isNaN(v) || v < 10 || v > 1000) { alert('PM2.5 需 10~1000'); return; } }
+            if (fl) { const v = parseInt(fl,10); if (v !== 0 && v !== 1) { alert('火焰使能需 0 或 1'); return; } }
+
+            const msg = [t, s, pm, fl].join(',');
+            publishThreshold(msg);
+            inputTemp.value = ''; inputSmoke.value = ''; inputPm25.value = ''; inputFlame.value = '';
+            inputTemp.focus();
+        });
+
+        document.getElementById('btnClear').addEventListener('click', () => {
+            inputTemp.value = ''; inputSmoke.value = ''; inputPm25.value = ''; inputFlame.value = '';
+            inputTemp.focus();
+        });
+
+        document.getElementById('btnDefault').addEventListener('click', () => {
+            if (!confirm('确定恢复默认阈值（35℃ / 1800 / 150 / 火焰启用）？')) return;
+            publishThreshold('');
+            inputTemp.value = ''; inputSmoke.value = ''; inputPm25.value = ''; inputFlame.value = '';
+        });
+    </script>
 </body>
 </html>
