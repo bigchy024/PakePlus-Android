@@ -73,7 +73,7 @@
             <div class="value" id="smoke">--</div>
         </div>
         <div class="card" id="pmCard">
-            <div class="label">PM2.5 ADC</div>
+            <div class="label">PM2.5 浓度</div>
             <div class="value" id="pm25">--</div>
         </div>
         <div class="card" id="flameCard">
@@ -113,7 +113,7 @@
                 <input type="number" id="inputSmoke" min="100" max="4000" step="50">
             </div>
             <div class="input-group">
-                <label>PM2.5 阈值 (10~1000)</label>
+                <label>PM2.5 阈值 (浓度值, 10~1000)</label>
                 <input type="number" id="inputPm25" min="10" max="1000" step="10">
             </div>
             <div class="input-group">
@@ -127,8 +127,8 @@
             <button class="btn btn-danger" id="btnDefault">恢复默认</button>
         </div>
         <div class="hint">
-            应用阈值：发送 <code>温度,烟雾,PM2.5,火焰使能</code> 到 MSGROOM 主题，可留空跳过某项。<br>
-            恢复默认：发送空消息，ESP32 回退到 35℃ / 1800 / 150 / 1。
+            应用阈值：发送 <code>温度,烟雾,PM2.5浓度,火焰使能</code> 到 MSGROOM 主题，可留空跳过某项。<br>
+恢复默认：发送空消息，ESP32 回退到 35℃ / 1800 / 150 / 1。
         </div>
     </div>
 
@@ -139,7 +139,7 @@
 
     <script>
         const MQTT_HOST = 'wss://bemfa.com:9504/wss';
-        const CLIENT_ID = '19436a6750cb4431a189836b6d986179';
+        const CLIENT_ID = '1a7432fee8ca49ebb62b52ee02321513';
         const TOPIC_DATA = 'IoaAReikU004';
         const TOPIC_CTRL = 'MSGROOM';
 
@@ -239,7 +239,7 @@
             if (!t && !s && !pm && !fl) { alert('请至少填写一个阈值'); return; }
             if (t) { const v = parseFloat(t); if (isNaN(v) || v < 20 || v > 120) { alert('温度需 20~120'); return; } }
             if (s) { const v = parseInt(s,10); if (isNaN(v) || v < 100 || v > 4000) { alert('烟雾需 100~4000'); return; } }
-            if (pm) { const v = parseInt(pm,10); if (isNaN(v) || v < 10 || v > 1000) { alert('PM2.5 需 10~1000'); return; } }
+            if (pm) { const v = parseInt(pm,10); if (isNaN(v) || v < 10 || v > 1000) { alert('PM2.5 浓度需 10~1000'); return; } }
             if (fl) { const v = parseInt(fl,10); if (v !== 0 && v !== 1) { alert('火焰使能需 0 或 1'); return; } }
 
             const msg = [t, s, pm, fl].join(',');
